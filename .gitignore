@@ -50,10 +50,10 @@ Thumbs.db
 desktop.ini
 
 # Project specific
+local_llm_models/
 vectorstore/*.json
 # Uncomment the line below if you want to ignore the entire vectorstore folder
 # vectorstore/
 
 # Logs
 *.log
-

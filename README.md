@@ -1,14 +1,15 @@
 # AI Agent Demo - Agentic AI and RAG Implementation
 
-This project demonstrates **Agentic AI** and **RAG (Retrieval-Augmented Generation)** through two complementary Jupyter notebooks and supporting Python modules.
+This project demonstrates **Agentic AI** and **RAG (Retrieval-Augmented Generation)** through three Jupyter notebooks and supporting Python modules.
 
-Both notebooks cover the same three concepts — basic LLM interaction, tool use, and document Q&A — but use different approaches:
+The notebooks demonstrate different approaches to basic LLM interaction, tool use, and document Q&A:
 
 
 | Notebook                                                         | Approach                                                    | Best for                                                  |
 | ---------------------------------------------------------------- | ----------------------------------------------------------- | --------------------------------------------------------- |
 | `[AI_Agent_test.ipynb](AI_Agent_test.ipynb)`                     | Native OpenRouter API + custom RAG classes                  | Learning HTTP/API fundamentals with minimal abstractions  |
 | `[Ai_Agent_with_Langchain.ipynb](Ai_Agent_with_Langchain.ipynb)` | LangChain framework (`ChatOpenRouter`, LCEL, agents, FAISS) | Learning LangChain patterns and building on its ecosystem |
+| `[AI_Agent_With_LocalLLM.ipynb](AI_Agent_With_LocalLLM.ipynb)`   | Local GGUF inference and local-embedding RAG                | Running chat and document Q&A locally without an API key    |
 
 
 ---
@@ -17,6 +18,25 @@ Both notebooks cover the same three concepts — basic LLM interaction, tool use
 
 ## Jupyter Notebooks
 
+
+### `[AI_Agent_With_LocalLLM.ipynb](AI_Agent_With_LocalLLM.ipynb)` — Local LLM and RAG Demo
+
+This notebook demonstrates both standalone local inference and retrieval-augmented generation without hosted AI APIs:
+
+- **Local AI agent:** loads a GGUF chat model with `llama-cpp-python`. Qwen2.5 0.5B Instruct and TinyLlama 1.1B Chat are available as selectable models in `local_llm_models/`.
+- **Local embeddings:** uses `sentence-transformers` to load either `TaylorAI/bge-micro-v2` (small English model) or `intfloat/multilingual-e5-small` (multilingual model). The notebook downloads the selected embedding model on first use and saves it under `local_llm_models/` for subsequent runs.
+- **Local RAG indexing:** reads supported files from `docs/`, chunks their contents, creates embeddings locally, and saves the vector index as `vectorstore/local_vector_store.json`.
+- **Local RAG question answering:** embeds a question, retrieves the most relevant chunks by cosine similarity, and passes those chunks to the local GGUF model. Progress messages show the query stages, and the notebook reports total retrieval and generation time.
+
+#### Run the local notebook
+
+1. Install the project dependencies with `pip install -r requirements.txt`.
+2. Place the GGUF chat model you want to use in `local_llm_models/` and select its file path in Part 2 of the notebook.
+3. In Part 3, uncomment one embedding model option and its matching local folder. The first run downloads that embedding model from Hugging Face, so an internet connection is needed initially.
+4. Put the documents to search in `docs/`.
+5. Run the notebook cells from top to bottom. Part 4 builds or refreshes the vector index; run it again after changing documents or the embedding model. Part 5 asks a question using the saved index.
+
+After both models have been downloaded and saved locally, the indexing, retrieval, and answer generation steps run on the local machine. The local notebook does not require an API key.
 
 
 ### `[AI_Agent_test.ipynb](AI_Agent_test.ipynb)` — Native API Demo
@@ -152,6 +172,8 @@ PDF docs → Split → Embed → FAISS → Retriever → RAG chain → Answer
 AI_Agent_Demo_Codes/
 ├── AI_Agent_test.ipynb              # Native API demo (requests + custom RAG)
 ├── Ai_Agent_with_Langchain.ipynb    # LangChain tutorial (OpenRouter)
+├── AI_Agent_With_LocalLLM.ipynb     # Local GGUF inference and local RAG demo
+├── local_llm_models/                # Local GGUF and sentence-embedding models
 ├── VectorStore_v2.py                # Native vector store creation and management
 ├── querykb_v2.py                    # Native RAG query interface
 ├── docs/                            # Documents folder for RAG knowledge base
@@ -173,7 +195,7 @@ AI_Agent_Demo_Codes/
 - Python 3.7 or higher
 - Jupyter Notebook (for running the demo notebooks)
 - API Keys:
-  - **OpenRouter API Key** (required for both notebooks)
+  - **OpenRouter API Key** (required for the OpenRouter notebooks; not required for the local LLM notebook)
     - Sign up at [OpenRouter.ai](https://openrouter.ai/)
     - Get your API key from the dashboard
   - **OpenAI API Key** (optional — only needed if using OpenAI directly instead of OpenRouter for embeddings)
@@ -208,9 +230,10 @@ AI_Agent_Demo_Codes/
   ```bash
    jupyter notebook
   ```
-2. Open either notebook:
+2. Open a notebook:
   - `AI_Agent_test.ipynb` — native API approach
   - `Ai_Agent_with_Langchain.ipynb` — LangChain approach
+  - `AI_Agent_With_LocalLLM.ipynb` — local GGUF model approach (run from the project directory)
 3. Run cells sequentially from top to bottom
 
 
@@ -493,4 +516,3 @@ Copyright (c) Clemios SARL
 - Try different free LLM models for comparison
 - Add your own documents to the `docs/` folder
 - Create custom functions for the function calling demos
-

@@ -2,8 +2,8 @@
 RAG Knowledge Base Query Interface - Native Implementation
 
 This module provides a query interface for the native vector store created by
-VectorStore_v2.py. It implements cosine similarity search and AI-powered
-question answering without external dependencies like Langchain.
+VectorStore_v2.py. It implements cosine similarity search and question answering
+using local embedding/LLM models or OpenAI-compatible APIs.
 
 Features:
 - Native vector store loading from JSON files
@@ -25,6 +25,7 @@ from dotenv import load_dotenv
 import numpy as np
 from openai import OpenAI
 import requests
+from typing import Callable, Optional
 
 
 class RAG:
@@ -36,12 +37,14 @@ class RAG:
     without external dependencies.
     
     Attributes:
-        api_key (str): OpenAI API key for embeddings and chat completions
-        client (OpenAI): OpenAI client for API calls
+        api_key (str): API key when using API embeddings or chat completions
+        client (OpenAI | None): OpenAI client when using API models
+        local_embedder: Optional local SentenceTransformer-compatible embedder
+        local_llm: Optional local llama-cpp-compatible chat model
         vector_store (list): Loaded vector store with embeddings and metadata
     """
     
-    def __init__(self, vector_store_path=None, api_provider: str = 'openrouter', api_key: str = None, embedding_model: str = "openai/text-embedding-3-small", chat_model: str = "google/gemini-2.5-flash"):
+    def __init__(self, vector_store_path=None, api_provider: str = 'openrouter', api_key: str = None, embedding_model: str = "openai/text-embedding-3-small", chat_model: str = "google/gemini-2.5-flash", local_embedder=None, local_llm=None):
         """
         Initialize the native RAG query system.
         
@@ -51,31 +54,33 @@ class RAG:
             api_key (str): API key for the provider. If None, it's loaded from .env.
             embedding_model (str): The model for query embeddings.
             chat_model (str): The model for generating answers.
+            local_embedder: Optional local embedder for query vectors.
+            local_llm: Optional local chat model for answer generation. Providing both
+                local models removes the requirement for API credentials.
         """
-        # Load environment variables from .env file
-        load_dotenv()
-        
-        # Determine API key
-        if api_key is None:
-            if api_provider == 'openai':
-                api_key = os.getenv("OPENAI_API_KEY")
-            elif api_provider == 'openrouter':
-                api_key = os.getenv("OPENROUTER_API_KEY")
-
-        if not api_key:
-            raise ValueError(f"API key for {api_provider} not found. Please provide it or set it in your .env file.")
-
-        # Initialize API client based on provider
         self.api_provider = api_provider
         self.api_key = api_key
+        self.client = None
+        self.local_embedder = local_embedder
+        self.local_llm = local_llm
+        if local_embedder is None or local_llm is None:
+            load_dotenv()
+            if api_key is None:
+                if api_provider == 'openai':
+                    api_key = os.getenv("OPENAI_API_KEY")
+                elif api_provider == 'openrouter':
+                    api_key = os.getenv("OPENROUTER_API_KEY")
 
-        if api_provider == 'openai':
-            self.client = OpenAI(api_key=api_key)
-        elif api_provider == 'openrouter':
-            self.client = OpenAI(api_key=api_key, base_url="https://openrouter.ai/api/v1")
-        else:
-            raise ValueError("Unsupported API provider. Choose 'openai' or 'openrouter'.")
+            if not api_key:
+                raise ValueError(f"API key for {api_provider} not found. Please provide it or set it in your .env file.")
 
+            self.api_key = api_key
+            if api_provider == 'openai':
+                self.client = OpenAI(api_key=api_key)
+            elif api_provider == 'openrouter':
+                self.client = OpenAI(api_key=api_key, base_url="https://openrouter.ai/api/v1")
+            else:
+                raise ValueError("Unsupported API provider. Choose 'openai' or 'openrouter'.")
         self.embedding_model = embedding_model
         self.chat_model = chat_model
         self.vector_store = None
@@ -110,6 +115,17 @@ class RAG:
         """
         Create an embedding for text using the configured provider.
         """
+        if self.local_embedder is not None:
+            if self.embedding_model.startswith("intfloat/multilingual-e5"):
+                text = f"query: {text}"
+            vector = self.local_embedder.encode(
+                text,
+                convert_to_numpy=True,
+                normalize_embeddings=True,
+                show_progress_bar=False
+            )
+            return np.asarray(vector).tolist()
+
         if self.api_provider == 'openrouter':
             response = requests.post(
                 "https://openrouter.ai/api/v1/embeddings",
@@ -157,7 +173,7 @@ class RAG:
         # Compute cosine similarity: dot product / (norm_a * norm_b)
         return np.dot(a, b) / (np.linalg.norm(a) * np.linalg.norm(b))
 
-    def search(self, query, top_k=3):
+    def search(self, query, top_k=3, progress_callback: Optional[Callable[[str], None]] = None):
         """
         Perform similarity search to find the most relevant documents.
         
@@ -184,9 +200,13 @@ class RAG:
         if not self.vector_store:
             raise ValueError("❌ Vectorstore not loaded.")
 
+        if progress_callback:
+            progress_callback("Embedding the question locally.")
         query_emb = self._create_embedding(query)
 
         # Compute similarity scores for all documents
+        if progress_callback:
+            progress_callback("Comparing the question embedding with document chunks.")
         similarities = []
         for item in self.vector_store:
             # Calculate cosine similarity between query and document embeddings
@@ -203,7 +223,7 @@ class RAG:
         similarities.sort(key=lambda x: x[0], reverse=True)
         return similarities[:top_k]
 
-    def askAI(self, query, system_prompt, k=5):
+    def askAI(self, query, system_prompt, k=5, progress_callback: Optional[Callable[[str], None]] = None):
         """
         Ask a question and get an AI-generated response based on the knowledge base.
         
@@ -234,10 +254,21 @@ class RAG:
             raise ValueError("❌ Vectorstore not loaded. Call load_vector_store_local() first.")
 
         # Step 1: Retrieve the most relevant document chunks
-        retrieved_docs = self.search(query, top_k=k)
+        if progress_callback:
+            progress_callback("Searching the local vector store.")
+        retrieved_docs = self.search(query, top_k=k, progress_callback=progress_callback)
         
         # Step 2: Combine retrieved chunks into context
-        context = "\n\n".join([doc[1] for doc in retrieved_docs])
+        if progress_callback:
+            progress_callback(f"Assembling context from {len(retrieved_docs)} retrieved chunk(s).")
+        context_parts = []
+        for _, text, metadata in retrieved_docs:
+            source_details = [str(metadata.get("source", "unknown source"))]
+            for key in ("page", "sheet", "table_index", "sheet_index"):
+                if key in metadata:
+                    source_details.append(f"{key}: {metadata[key]}")
+            context_parts.append(f"[Source: {', '.join(source_details)}]\n{text}")
+        context = "\n\n".join(context_parts)
 
         # Step 3: Build the complete prompt with system instructions and context
         prompt = (
@@ -250,7 +281,18 @@ class RAG:
             {"role": "user", "content": query}
         ]
 
-        if self.api_provider == 'openrouter':
+        if self.local_llm is not None:
+            if progress_callback:
+                progress_callback("Generating the answer with the local LLM.")
+            response = self.local_llm.create_chat_completion(
+                messages=messages,
+                temperature=0.2,
+                max_tokens=256
+            )
+            ai_text = response["choices"][0]["message"]["content"].strip()
+        elif self.api_provider == 'openrouter':
+            if progress_callback:
+                progress_callback("Generating the answer with the OpenRouter model.")
             response = requests.post(
                 "https://openrouter.ai/api/v1/chat/completions",
                 headers={
@@ -270,6 +312,8 @@ class RAG:
             response_data = response.json()
             ai_text = response_data["choices"][0]["message"]["content"].strip()
         else:
+            if progress_callback:
+                progress_callback("Generating the answer with the OpenAI model.")
             response = self.client.chat.completions.create(
                 model=self.chat_model,
                 messages=messages

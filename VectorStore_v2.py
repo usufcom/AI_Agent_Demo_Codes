@@ -1,9 +1,9 @@
 """
 RAG Knowledge Base System - Native Vector Store Implementation
 
-This module provides a native implementation of a vector store system without external
-dependencies like Langchain. It handles document processing, chunking, embedding creation,
-and storage using OpenAI's API directly.
+This module provides a native vector store without LangChain. It handles document
+processing, chunking, embedding creation, and JSON storage using either a local
+SentenceTransformer model or an OpenAI-compatible embedding API.
 
 Features:
 - Native document loading from multiple formats (PDF, DOCX, Excel, TXT, JSON)
@@ -41,13 +41,14 @@ class VectorStore:
     handling document processing, chunking, embedding creation, and storage.
     
     Attributes:
-        client (OpenAI): OpenAI client for API calls
+        client (OpenAI | None): OpenAI client when using API embeddings
+        local_embedder: Optional local SentenceTransformer-compatible embedder
         chunk_size (int): Maximum number of tokens per chunk
         chunk_overlap (int): Number of tokens to overlap between chunks
         batch_size (int): Number of texts to process in each embedding batch
     """
     
-    def __init__(self, api_provider: str = 'openrouter', api_key: str = None, embedding_model: str = "openai/text-embedding-3-small", chunk_size: int = 1000, chunk_overlap: int = 200, batch_size: int = 16):
+    def __init__(self, api_provider: str = 'openrouter', api_key: str = None, embedding_model: str = "openai/text-embedding-3-small", chunk_size: int = 1000, chunk_overlap: int = 200, batch_size: int = 16, local_embedder=None):
         """
         Initialize the native vector store system.
         
@@ -58,29 +59,32 @@ class VectorStore:
             chunk_size (int): Maximum tokens per text chunk (default: 1000)
             chunk_overlap (int): Token overlap between chunks (default: 200)
             batch_size (int): Number of texts to embed in each batch (default: 16)
+            local_embedder: Optional local embedder. When provided, no embedding API
+                client or API key is required.
         """
-        load_dotenv()
+        self.client = None
+        self.local_embedder = local_embedder
+        if local_embedder is None:
+            load_dotenv()
 
-        # Determine API key
-        if api_key is None:
+            if api_key is None:
+                if api_provider == 'openai':
+                    api_key = os.getenv("OPENAI_API_KEY")
+                elif api_provider == 'openrouter':
+                    api_key = os.getenv("OPENROUTER_API_KEY")
+
+            if not api_key:
+                raise ValueError(f"API key for {api_provider} not found. Please provide it or set it in your .env file.")
+
             if api_provider == 'openai':
-                api_key = os.getenv("OPENAI_API_KEY")
+                self.client = OpenAI(api_key=api_key)
             elif api_provider == 'openrouter':
-                api_key = os.getenv("OPENROUTER_API_KEY")
-
-        if not api_key:
-            raise ValueError(f"API key for {api_provider} not found. Please provide it or set it in your .env file.")
-
-        # Initialize API client based on provider
-        if api_provider == 'openai':
-            self.client = OpenAI(api_key=api_key)
-        elif api_provider == 'openrouter':
-            self.client = OpenAI(
-                base_url="https://openrouter.ai/api/v1",
-                api_key=api_key
-            )
-        else:
-            raise ValueError("Unsupported API provider. Choose 'openai' or 'openrouter'.")
+                self.client = OpenAI(
+                    base_url="https://openrouter.ai/api/v1",
+                    api_key=api_key
+                )
+            else:
+                raise ValueError("Unsupported API provider. Choose 'openai' or 'openrouter'.")
         
         # Store chunking configuration
         self.chunk_size = chunk_size
@@ -319,6 +323,29 @@ class VectorStore:
             Batch processing reduces API overhead and improves throughput.
         """
         embeddings = []
+
+        if self.local_embedder is not None:
+            for i in range(0, len(chunks), self.batch_size):
+                batch = chunks[i:i + self.batch_size]
+                texts = [
+                    f"passage: {chunk['text']}"
+                    if self.embedding_model.startswith("intfloat/multilingual-e5")
+                    else chunk["text"]
+                    for chunk in batch
+                ]
+                vectors = self.local_embedder.encode(
+                    texts,
+                    convert_to_numpy=True,
+                    normalize_embeddings=True,
+                    show_progress_bar=False
+                )
+                for chunk, vector in zip(batch, vectors):
+                    embeddings.append({
+                        "text": chunk["text"],
+                        "embedding": np.asarray(vector).tolist(),
+                        "metadata": chunk["metadata"]
+                    })
+            return embeddings
         
         # Process chunks in batches
         for i in range(0, len(chunks), self.batch_size):

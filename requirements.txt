@@ -35,9 +35,14 @@ langchain-community>=0.3.0
 langchain-text-splitters>=0.3.0
 langchain-openai>=0.2.0
 
+# Local GGUF model inference
+llama-cpp-python>=0.3.8
+
+# Local text embeddings for RAG
+sentence-transformers>=3.0.0
+
 # Vector store for LangChain RAG
 faiss-cpu>=1.7.4
 
 # PDF loading for LangChain document loaders
 pypdf>=4.0.0
-
