@@ -1,0 +1,1 @@
+A demo project showcasing three approaches to building AI agents and retrieval-augmented generation: direct OpenRouter API calls, LangChain abstractions, and fully local GGUF/SentenceTransformer inference.

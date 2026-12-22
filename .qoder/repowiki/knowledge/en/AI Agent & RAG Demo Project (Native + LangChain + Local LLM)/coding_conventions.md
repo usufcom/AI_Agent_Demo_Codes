@@ -1,0 +1,5 @@
+- Provider selection is uniform across modules: constructors accept `api_provider='openrouter'|'openai'` and fall back to reading `OPENROUTER_API_KEY` / `OPENAI_API_KEY` from `.env` when `api_key` is not supplied explicitly.
+- Embedding backends are swapped at runtime via an optional `local_embedder` parameter — when present, the code skips OpenAI/OpenRouter initialization and calls `local_embedder.encode(...)` instead of `self.client.embeddings.create(...)`.
+- Document loading normalizes every input into a dict with `page_content` and `metadata` keys (source filename, page/sheet/table index, content type) so chunking and embedding downstream can treat all formats uniformly.
+- Text chunking uses tiktoken with the `cl100k_base` encoding and advances the start position by `chunk_size - chunk_overlap` to produce overlapping token-based segments.
+- Batched embedding loops iterate `range(0, len(chunks), self.batch_size)` and accumulate results into a single list, preserving each chunk's metadata alongside its embedding.

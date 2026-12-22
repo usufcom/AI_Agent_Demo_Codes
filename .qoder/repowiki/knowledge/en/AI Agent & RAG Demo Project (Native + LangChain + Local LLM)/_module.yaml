@@ -1,0 +1,16 @@
+schema_version: 1
+module_path: ""
+title: AI Agent & RAG Demo Project (Native + LangChain + Local LLM)
+scope:
+    - README.md
+    - .gitignore
+    - requirements.txt
+    - env.example
+    - AI_Agent_With _DirectAPI.ipynb
+    - AI_Agent_With_LocalLLM.ipynb
+    - AI_Agent_with_Langchain.ipynb
+    - VectorStore_v2.py
+    - querykb_v2.py
+source_files: []
+depends_on: []
+related_to: []

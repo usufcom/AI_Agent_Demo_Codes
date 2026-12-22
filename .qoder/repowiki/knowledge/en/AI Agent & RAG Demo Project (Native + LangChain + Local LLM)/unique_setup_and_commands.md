@@ -1,0 +1,1 @@
+Install dependencies with `pip install -r requirements.txt`, copy `env.example` to `.env` and set `OPENROUTER_API_KEY` (and optionally `OPENAI_API_KEY`); run notebooks via `jupyter notebook`. The local-LGM notebook additionally requires placing a GGUF file in `local_llm_models/` and running Part 4 before Part 5 to build `vectorstore/local_vector_store.json`.

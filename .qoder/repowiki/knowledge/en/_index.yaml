@@ -1,0 +1,24 @@
+# 知识卡导出索引文件
+schema_version: 1
+locale: en-US
+branch: main
+nodes_managed: true
+exported_at: "2026-12-22T12:59:52Z"
+modules:
+    "":
+        dir_name: AI Agent & RAG Demo Project (Native + LangChain + Local LLM)
+        title: AI Agent & RAG Demo Project (Native + LangChain + Local LLM)
+        scope:
+            - README.md
+            - .gitignore
+            - requirements.txt
+            - env.example
+            - AI_Agent_With _DirectAPI.ipynb
+            - AI_Agent_With_LocalLLM.ipynb
+            - AI_Agent_with_Langchain.ipynb
+            - VectorStore_v2.py
+            - querykb_v2.py
+        source_files: []
+        children: []
+        depends_on: []
+        related_to: []
